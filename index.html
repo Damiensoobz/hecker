@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>root@mainframe — access terminal</title>
+<meta name="description" content="Mash any key and look like you're hacking the mainframe. Number keys and secret words trigger surprises.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{--green:#33ff66;--dim:#0f7a2e;--bg:#020806;--amber:#ffd23f}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--green);font-family:'JetBrains Mono',monospace;
+    font-size:13px;line-height:1.45;overflow:hidden;cursor:default}
+  body.shake{animation:shake .35s linear infinite}
+  @keyframes shake{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,2px)}
+    50%{transform:translate(3px,-3px)}75%{transform:translate(-2px,-2px)}}
+  body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:5;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px);animation:flick 6s infinite}
+  @keyframes flick{0%,100%{opacity:.9}50%{opacity:.78}}
+
+  #screen{position:absolute;inset:0;padding:14px 18px 40px;overflow:hidden;white-space:pre-wrap;
+    word-break:break-all;text-shadow:0 0 6px rgba(51,255,102,.55);filter:brightness(1.05)}
+  .ln{display:block}
+  .sys{color:#7fffd4}
+  .warn{color:var(--amber);text-shadow:0 0 6px rgba(255,210,63,.5)}
+  .crit{color:#ff5a5a;text-shadow:0 0 6px rgba(255,90,90,.55)}
+  .cursor{display:inline-block;width:8px;height:15px;background:var(--green);
+    box-shadow:0 0 8px var(--green);animation:blink 1s steps(1) infinite;vertical-align:-2px}
+  @keyframes blink{50%{opacity:0}}
+
+  #matrix{position:fixed;inset:0;z-index:1;pointer-events:none;display:none}
+
+  #hint{position:fixed;left:0;right:0;bottom:0;z-index:6;text-align:center;
+    background:linear-gradient(transparent,rgba(2,8,6,.95));padding:18px 10px 12px;color:var(--dim);
+    font-size:11px;letter-spacing:.08em}
+  #hint b{color:var(--green)}
+  #hint.hide{display:none}
+
+  .overlay{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;
+    flex-direction:column;text-align:center;padding:1.5rem}
+  .overlay.show{display:flex;animation:pop .25s ease}
+  @keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+
+  /* access granted / denied */
+  #grant{background:rgba(2,8,6,.92)}
+  #grant.denied{background:rgba(12,2,2,.93)}
+  #grant h1{font-size:clamp(2rem,9vw,6rem);letter-spacing:.1em;color:var(--green);text-shadow:0 0 24px rgba(51,255,102,.7)}
+  #grant.denied h1{color:#ff3b3b;text-shadow:0 0 24px rgba(255,59,59,.7)}
+  #grant p{margin-top:1rem;color:var(--dim);font-size:13px;letter-spacing:.1em}
+  .overlay small{margin-top:2rem;color:#3a3a3a;font-size:11px}
+
+  /* self destruct */
+  #boom{background:rgba(20,0,0,.5)}
+  #boom .count{font-size:clamp(5rem,28vw,20rem);font-weight:700;color:#ff3b3b;line-height:1;text-shadow:0 0 40px rgba(255,59,59,.8)}
+  #boom .lbl{color:#ff7a7a;letter-spacing:.3em;font-size:14px;margin-top:1rem}
+
+  /* BSOD */
+  #bsod{background:#0078d7;color:#fff;align-items:flex-start;justify-content:flex-start;padding:8vh 10vw;text-align:left}
+  #bsod .face{font-size:5rem}
+  #bsod h2{font-weight:400;font-size:1.6rem;margin:1.5rem 0 1rem;max-width:40rem;line-height:1.4}
+  #bsod p{font-size:.95rem;opacity:.9;max-width:40rem;line-height:1.6}
+  #bsod .stop{margin-top:1.5rem;font-size:.8rem;opacity:.7}
+
+  /* boss key — fake spreadsheet */
+  #boss{background:#f3f3f3;color:#222;display:none;flex-direction:column;z-index:11;font-family:Calibri,Arial,sans-serif}
+  #boss.show{display:flex}
+  #boss .bar{background:#217346;color:#fff;padding:8px 14px;font-size:13px;display:flex;justify-content:space-between}
+  #boss table{border-collapse:collapse;width:100%;font-size:12px}
+  #boss td,#boss th{border:1px solid #d4d4d4;padding:4px 8px;text-align:left}
+  #boss th{background:#e8e8e8}
+  #boss .tip{position:fixed;bottom:8px;right:12px;color:#999;font-size:11px}
+
+  #help{background:rgba(2,8,6,.95);align-items:flex-start;justify-content:flex-start;padding:6vh 8vw}
+  #help h2{color:var(--green);letter-spacing:.15em;margin-bottom:1.25rem}
+  #help .row{display:flex;gap:1rem;margin:.35rem 0;font-size:13px}
+  #help kbd{background:#0c1c12;border:1px solid var(--dim);color:var(--green);padding:.1rem .5rem;min-width:42px;text-align:center;display:inline-block}
+  #help .d{color:var(--dim)}
+  #help .secret{color:var(--amber);margin-top:1.25rem;font-size:12px}
+</style>
+</head>
+<body>
+  <canvas id="matrix"></canvas>
+  <div id="screen"></div>
+  <div id="hint">▸ <b>MASH ANY KEY</b> &nbsp;·&nbsp; <b>1–0</b> run exploits &nbsp;·&nbsp; <b>?</b> commands &nbsp;·&nbsp; <b>TAB</b> boss key &nbsp;·&nbsp; <b>ENTER</b> granted &nbsp;·&nbsp; <b>F</b> fullscreen</div>
+
+  <div class="overlay" id="grant">
+    <h1 id="grantTitle">ACCESS GRANTED</h1>
+    <p id="grantSub">// mainframe breached</p>
+    <small>press any key to dismiss</small>
+  </div>
+
+  <div class="overlay" id="boom">
+    <div class="count" id="boomCount">5</div>
+    <div class="lbl" id="boomLbl">SELF-DESTRUCT SEQUENCE INITIATED</div>
+  </div>
+
+  <div class="overlay" id="bsod">
+    <div class="face">:(</div>
+    <h2>Your hack ran into a problem and needs to restart. We're just collecting some bragging rights, and then you can carry on.</h2>
+    <p id="bsodPct">0% complete</p>
+    <p class="stop">Stop code: KERNEL_TOO_COOL_TO_HANDLE</p>
+    <small>press any key to dismiss</small>
+  </div>
+
+  <div id="boss">
+    <div class="bar"><span>Quarterly_Report_FINAL_v7_actually_final.xlsx — Excel</span><span>— ⛶ ✕</span></div>
+    <table id="bossTable"></table>
+    <div class="tip">Press TAB or ESC to return</div>
+  </div>
+
+  <div class="overlay" id="help">
+    <h2>// COMMAND REFERENCE</h2>
+    <div class="row"><kbd>1</kbd><span>port scan</span></div>
+    <div class="row"><kbd>2</kbd><span>crack the password</span></div>
+    <div class="row"><kbd>3</kbd><span>exfiltrate files</span></div>
+    <div class="row"><kbd>5</kbd><span>deploy... something fuzzy</span></div>
+    <div class="row"><kbd>7</kbd><span>trace incoming (uh oh)</span></div>
+    <div class="row"><kbd>8</kbd><span>enter the matrix</span></div>
+    <div class="row"><kbd>9</kbd><span>blue screen of glory</span></div>
+    <div class="row"><kbd>0</kbd><span>self-destruct</span></div>
+    <div class="row"><kbd>TAB</kbd><span>boss key (hide everything, fast)</span></div>
+    <div class="row"><kbd>ENTER</kbd><span class="d">access granted</span> &nbsp; <kbd>⌫</kbd><span class="d">access denied</span></div>
+    <p class="secret">psst — try typing words. sudo, coffee, hello, rick, nuke, 42… and the old Konami code still works.</p>
+    <small>press any key to dismiss</small>
+  </div>
+
+<script>
+const screen=document.getElementById('screen');
+const hint=document.getElementById('hint');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let cur;
+
+function pinCursor(){ if(!cur){cur=document.createElement('span');cur.className='cursor';} screen.appendChild(cur);
+  while(screen.childNodes.length>260) screen.removeChild(screen.firstChild);
+  screen.scrollTop=screen.scrollHeight; }
+function push(text,cls){ const s=document.createElement('span'); s.className='ln'+(cls?' '+cls:'');
+  s.textContent=text; if(cur) screen.insertBefore(s,cur); else screen.appendChild(s); pinCursor(); return s; }
+
+// ── generic spew ──
+const SRC=`function bypassFirewall(node){ const s=net.connect(node.port,node.host); s.handshake({proto:'tls1.3'}); for(const p of scan(node,1,65535)){ if(p.open&&!p.honeypot) inject(p,payload.shellcode); } return s.escalate('root'); }
+[kernel] mapping 0xDEADBEEF -> ring0  [net] spoofing MAC 00:1B:44:11:3A:B7  [crypto] RSA-4096 ... ok  [exploit] CVE-2026-31337 armed, jumping to shellcode  `.split('');
+let idx=0;
+function emit(n){ let c=''; for(let k=0;k<n;k++){c+=SRC[idx%SRC.length];idx++;}
+  const s=document.createElement('span'); s.className='ln';
+  if(/\[(kernel|net|crypto|exploit)\]/.test(c))s.classList.add('sys');
+  s.textContent=c; if(cur)screen.insertBefore(s,cur);else screen.appendChild(s); pinCursor(); }
+
+let auto=null;
+function toggleAuto(){ if(auto){clearInterval(auto);auto=null;return;} auto=setInterval(()=>emit(2+Math.floor(Math.random()*3)),35); }
+
+async function progressBar(label,ms=1600,cls='sys'){
+  const line=push(label+' [          ] 0%',cls);
+  for(let i=1;i<=20;i++){ await sleep(ms/20); const f=Math.round(i/20*10);
+    line.textContent=label+' ['+'#'.repeat(f)+'·'.repeat(10-f)+'] '+(i*5)+'%'; pinCursor(); }
+  return line;
+}
+
+// ── overlays ──
+let openOverlay=null;
+function showOverlay(el){ el.classList.add('show'); openOverlay=el; }
+function hideOverlay(){ if(openOverlay){ openOverlay.classList.remove('show'); openOverlay=null; } }
+
+function grant(denied){ const g=document.getElementById('grant');
+  g.classList.toggle('denied',denied);
+  document.getElementById('grantTitle').textContent=denied?'ACCESS DENIED':'ACCESS GRANTED';
+  document.getElementById('grantSub').textContent=denied?'// intrusion detected · trace initiated · RUN':'// mainframe breached';
+  showOverlay(g); }
+
+function bsod(){ const b=document.getElementById('bsod'); showOverlay(b);
+  let p=0; const t=setInterval(()=>{ p+=Math.floor(Math.random()*22); if(p>=100){p=100;clearInterval(t);}
+    document.getElementById('bsodPct').textContent=p+'% complete'; },180); }
+
+let bossOpen=false;
+const bossRows=[["#","Task","Owner","Status","Q3","Q4"],
+  ["1","Synergize deliverables","D. Soobz","On track","R 12,400","R 14,900"],
+  ["2","Circle back re: roadmap","Pending","Blocked","—","—"],
+  ["3","Leverage core competencies","D. Soobz","In review","R 8,200","R 9,100"],
+  ["4","Action the action items","TBD","At risk","R 3,000","R 5,500"],
+  ["5","Touch base offline","D. Soobz","Done","R 21,750","R 22,000"],
+  ["6","Move the needle","Pending","On track","R 6,300","R 7,800"]];
+function bossKey(){ const el=document.getElementById('boss');
+  if(bossOpen){ el.classList.remove('show'); bossOpen=false; return; }
+  el.querySelector('#bossTable').innerHTML=bossRows.map((r,i)=>'<tr>'+r.map(c=>
+    i===0?`<th>${c}</th>`:`<td>${c}</td>`).join('')+'</tr>').join('');
+  el.classList.add('show'); bossOpen=true; }
+
+async function selfDestruct(){ const el=document.getElementById('boom'); showOverlay(el);
+  document.body.classList.add('shake');
+  for(let n=5;n>=1;n--){ document.getElementById('boomCount').textContent=n; beep(180+(5-n)*40); await sleep(800); }
+  document.getElementById('boomCount').textContent='💥';
+  document.getElementById('boomLbl').textContent='B O O M';
+  beep(80,0.5); await sleep(900);
+  document.getElementById('boomCount').textContent='😅';
+  document.getElementById('boomLbl').textContent='...just kidding. nothing was harmed.';
+  document.body.classList.remove('shake'); await sleep(1600); hideOverlay();
+  document.getElementById('boomCount').textContent='5'; document.getElementById('boomLbl').textContent='SELF-DESTRUCT SEQUENCE INITIATED';
+}
+
+function beep(freq=440,dur=0.15){ try{const a=new(window.AudioContext||window.webkitAudioContext)();
+  const o=a.createOscillator(),g=a.createGain(); o.type='square';o.frequency.value=freq;
+  o.connect(g);g.connect(a.destination); g.gain.setValueAtTime(.08,a.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,a.currentTime+dur); o.start();o.stop(a.currentTime+dur);}catch(e){} }
+
+// ── matrix rain ──
+let mtx=null;
+function matrix(){ const cv=document.getElementById('matrix');
+  if(mtx){ clearInterval(mtx); mtx=null; cv.style.display='none'; return; }
+  push('// there is no spoon.','warn');
+  cv.style.display='block'; const ctx=cv.getContext('2d');
+  function size(){ cv.width=innerWidth; cv.height=innerHeight; }
+  size(); window.onresize=size;
+  const cols=Math.floor(cv.width/14); const drops=Array(cols).fill(1);
+  const glyphs='ｱｲｳｴｵｶｷｸ0123456789ABCDEF$#@%&'.split('');
+  mtx=setInterval(()=>{ ctx.fillStyle='rgba(2,8,6,.08)'; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.fillStyle='#33ff66'; ctx.font='14px monospace';
+    drops.forEach((y,i)=>{ ctx.fillText(glyphs[Math.floor(Math.random()*glyphs.length)],i*14,y*14);
+      if(y*14>cv.height&&Math.random()>.975) drops[i]=0; drops[i]++; }); },55); }
+
+// ── effects (number keys + ?) ──
+const FX={
+  '1':async()=>{ push('$ nmap -sS -p- 10.0.0.0/24','sys'); await progressBar('scanning ports');
+    ['22/tcp   open   ssh','80/tcp   open   http','443/tcp  open   https',
+     '1337/tcp open   leetspeak','3000/tcp open   somebody-left-a-dev-server',
+     '8080/tcp open   coffee-machine ☕'].forEach(l=>push(l)); },
+  '2':async()=>{ push('$ john --wordlist=rockyou.txt root.hash','sys'); await progressBar('cracking password',2200);
+    push('PASSWORD FOUND: hunter2','warn'); push('(it was always hunter2)','sys'); },
+  '3':async()=>{ push('$ scp target:/secret/* ./loot/','sys'); await progressBar('exfiltrating');
+    ['  ✔ definitely_not_homework.zip','  ✔ family_recipes_DO_NOT_SHARE.txt',
+     '  ✔ the_entire_internet.tar.gz','  ⧗ stuck at 99%... always 99%'].forEach(l=>push(l)); },
+  '4':async()=>{ push('$ compute --answer life universe everything','sys');
+    await progressBar('thinking (this took 7.5 million years)',2400); push('>>> 42','warn'); },
+  '5':()=>{ push('$ sudo deploy --cats','sys'); push(' /\\_/\\ ');push('( o.o )  < a wild dependency appears');push(' > ^ < ');push('purr granted. CPU temperature rising.','warn'); },
+  '6':async()=>{ push('$ summon --script-kiddies 4000','sys'); await progressBar('rallying the horde',1800);
+    push('4,000 script kiddies assembled.','warn'); push('they have brought Mountain Dew and bad intentions.'); },
+  '7':async()=>{ push('⚠ INCOMING TRACE DETECTED','crit'); await sleep(300);
+    ['  hop 1  tokyo-ix','  hop 2  reykjavik','  hop 3  some guy named Kevin','  hop 4  YOUR LOCATION'].forEach((l,i)=>setTimeout(()=>push(l,'crit'),i*350));
+    setTimeout(()=>push('...relax. it was fake. you are safe. probably.','sys'),1800); },
+  '8':()=>matrix(),
+  '9':bsod,
+  '0':selfDestruct,
+  '?':()=>showOverlay(document.getElementById('help')),
+  '/':()=>showOverlay(document.getElementById('help')),
+};
+
+// ── typed-word easter eggs ──
+let buf='';
+const WORDS={
+  sudo:()=>push('// you are not in the sudoers file. this incident has been reported. (to nobody.)','warn'),
+  coffee:async()=>{ await progressBar('brewing',1400); push('☕ ready. productivity +10. bugs unaffected.','warn'); },
+  hello:()=>push('Hello, friend. Hello, friend? That\'s lame. Maybe I should give you a name.','warn'),
+  rick:()=>push('🎵 you\'ve been rickrolled — but legal won\'t let me print the lyrics, so just hum it. 🎵','warn'),
+  nuke:()=>selfDestruct(),
+  '42':()=>FX['4'](),
+  matrix:()=>matrix(),
+  hack:()=>push('// hacking intensifies.','warn'),
+  pizza:()=>push('🍕 ordered. ETA 30 min or the mainframe is free.','warn'),
+  help:()=>showOverlay(document.getElementById('help')),
+  godmode:()=>push('✦ GOD MODE ✦ infinite RAM. typos auto-corrected. every bug is now a feature.','warn'),
+};
+
+// ── konami ──
+const KON=['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+let kbuf=[];
+
+const DEDICATED=new Set(Object.keys(FX));
+
+document.addEventListener('keydown',e=>{
+  // dismiss overlays first (boss has its own keys)
+  if(openOverlay){ hideOverlay(); return; }
+  if(bossOpen){ if(e.key==='Tab'||e.key==='Escape'){e.preventDefault();bossKey();} return; }
+
+  hint.classList.add('hide');
+
+  // konami tracking
+  kbuf.push(e.key); if(kbuf.length>KON.length) kbuf.shift();
+  if(KON.every((k,i)=>kbuf[i]===k)){ kbuf=[]; WORDS.godmode(); beep(660); beep(880); return; }
+
+  if(e.key==='Tab'){ e.preventDefault(); bossKey(); return; }
+  if(e.key==='Enter'){ e.preventDefault(); grant(false); return; }
+  if(e.key==='Backspace'){ e.preventDefault(); grant(true); return; }
+  if(e.key==='Escape'){ screen.innerHTML=''; cur=null; idx=0; return; }
+  if(e.key==='f'||e.key==='F'){ e.preventDefault();
+    document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.(); return; }
+  if(e.code==='Space'){ e.preventDefault(); toggleAuto(); return; }
+
+  // dedicated effect keys (numbers, ?)
+  if(DEDICATED.has(e.key)){ e.preventDefault(); FX[e.key](); return; }
+
+  // letters: feed the word buffer + spew
+  if(/^[a-z0-9]$/i.test(e.key)){
+    buf=(buf+e.key.toLowerCase()).slice(-16);
+    for(const w in WORDS){ if(buf.endsWith(w)){ buf=''; WORDS[w](); return; } }
+  }
+  emit(4+Math.floor(Math.random()*6));
+});
+document.addEventListener('click',()=>{ if(openOverlay){hideOverlay();return;} if(bossOpen)return; hint.classList.add('hide'); emit(5); });
+
+emit(2);
+</script>
+</body>
+</html>
